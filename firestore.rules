@@ -1,0 +1,71 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Default deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // --- User Profiles ---
+    match /users/{userId} {
+      function isValidUser(data) {
+        return data.uid is string && data.uid.size() <= 100 &&
+               data.email is string && data.email.size() <= 100 &&
+               (data.displayName == null || (data.displayName is string && data.displayName.size() <= 100)) &&
+               (data.photoURL == null || (data.photoURL is string && data.photoURL.size() <= 500)) &&
+               (data.whatsappNumber == null || (data.whatsappNumber is string && data.whatsappNumber.size() <= 20)) &&
+               data.createdAt is timestamp;
+      }
+
+      allow read: if true;
+      allow create: if isOwner(userId) && isValidUser(incoming()) && incoming().uid == userId;
+      allow update: if isOwner(userId) && isValidUser(incoming()) && 
+                    incoming().uid == existing().uid &&
+                    incoming().createdAt == existing().createdAt &&
+                    incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'whatsappNumber']);
+    }
+
+    // --- Photos Subcollection ---
+    match /users/{userId}/photos/{photoId} {
+      function isValidPhoto(data) {
+        return data.url is string && data.url.size() <= 500 &&
+               data.ownerId == userId &&
+               (data.storagePath == null || (data.storagePath is string && data.storagePath.size() <= 500)) &&
+               (data.fileName == null || (data.fileName is string && data.fileName.size() <= 200)) &&
+               (data.mimeType == null || (data.mimeType is string && data.mimeType.size() <= 100)) &&
+               (data.size == null || data.size is number) &&
+               data.createdAt is timestamp;
+      }
+
+      allow read: if true;
+      allow create: if isOwner(userId) && isValidPhoto(incoming());
+      allow update: if isOwner(userId) && isValidPhoto(incoming()) &&
+                    incoming().url == existing().url &&
+                    incoming().ownerId == existing().ownerId &&
+                    incoming().createdAt == existing().createdAt;
+      allow delete: if isOwner(userId);
+    }
+  }
+}

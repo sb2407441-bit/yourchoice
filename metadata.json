@@ -1,0 +1,9 @@
+{
+  "name": "Photo Locker & Selector",
+  "description": "Bulk upload photos, share links, and receive guest selections via WhatsApp.",
+  "requestFramePermissions": [
+    "camera",
+    "microphone"
+  ],
+  "majorCapabilities": []
+}
